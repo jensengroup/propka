@@ -127,6 +127,13 @@ def test_angle():
     assert m.angle(v1, v2) == RADIANS_90
 
 
+@pytest.mark.parametrize("sign, expected", [(1, 0.0), (-1, math.pi)])
+def test_angle_collinear_roundoff(sign, expected):
+    # sqrt(3) squared rounds to just below 3.
+    v = m.Vector(1, 1, 1)
+    assert m.angle(v, m.Vector(sign, sign, sign)) == approx(expected)
+
+
 def test_angle_degrees():
     v1 = m.Vector(0, 0, 3)
     v2 = m.Vector(5, 0, 0)
