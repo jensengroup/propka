@@ -198,7 +198,9 @@ def angle(avec: Vector, bvec: Vector) -> float:
         angle in radians
     """
     dot = avec.dot(bvec)
-    return math.acos(dot / (avec.length() * bvec.length()))
+    cosine = dot / (avec.length() * bvec.length())
+    # Roundoff can put the cosine of collinear vectors just outside [-1, 1].
+    return math.acos(min(max(cosine, -1.0), 1.0))
 
 
 def angle_degrees(avec: Vector, bvec: Vector) -> float:
