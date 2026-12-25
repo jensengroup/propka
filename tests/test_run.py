@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 from io import StringIO
+import gemmi
 import pytest
 import propka.run as pkrun
 
@@ -11,6 +12,42 @@ from .test_streamio import get_paths
 
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize("extension", ["pdb", "cif"])
+def test_charmm_terminal_oxygen_names(extension, caplog):
+    """Equivalent terminal oxygen names must give the same titration groups and pKas."""
+    pdb = (Path(__file__).parent / "pdb" / "3SGB.pdb").read_text()
+    terminal_residues = {
+        line[17:27] for line in pdb.splitlines()
+        if line.startswith("ATOM  ") and line[12:16].strip() == "OXT"
+    }
+    assert any(residue.startswith("CYS") for residue in terminal_residues)
+    aliases = {"O": " OT1", "OXT": " OT2"}
+    renamed = "\n".join(
+        line[:12] + aliases[line[12:16].strip()] + line[16:]
+        if (line.startswith("ATOM  ") and line[17:27] in terminal_residues
+            and line[12:16].strip() in aliases) else line
+        for line in pdb.splitlines()
+    ) + "\n"
+
+    def run(text):
+        if extension == "cif":
+            text = gemmi.read_pdb_string(text).make_mmcif_document().as_string()
+        return pkrun.single("input." + extension, stream=StringIO(text), write_pka=False)
+
+    reference = run(pdb)
+    caplog.clear()
+    actual = run(renamed)
+    expected_groups = reference.conformations["AVR"].get_titratable_groups()
+    actual_groups = actual.conformations["AVR"].get_titratable_groups()
+    assert sum(group.residue_type == "C-" for group in expected_groups) == len(terminal_residues)
+    assert [group.label for group in actual_groups] == [group.label for group in expected_groups]
+    assert [group.pka_value for group in actual_groups] == pytest.approx(
+        [group.pka_value for group in expected_groups], rel=0, abs=1e-10
+    )
+    assert not any("Unexpected number" in message and ("CYS" in message or "TYR" in message)
+                   for message in caplog.messages)
 
 
 @pytest.mark.parametrize("pdb, options", [

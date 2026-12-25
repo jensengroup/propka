@@ -17,7 +17,7 @@ from pathlib import Path
 
 import gemmi
 
-from propka.lib import protein_precheck
+from propka.lib import EXPECTED_ATOM_NUMBERS, protein_precheck
 from propka.atom import Atom
 from propka.conformation_container import ConformationContainer
 from propka.molecular_container import MolecularContainer
@@ -317,6 +317,15 @@ def _make_mmcif_atom(columns, row: int) -> Atom:
     return atom
 
 
+def _normalize_terminal_oxygen_name(atom: Atom) -> None:
+    """Use PDB oxygen names for standard amino acids with CHARMM C termini."""
+    if (atom.type == 'atom' and atom.res_name in EXPECTED_ATOM_NUMBERS
+            and atom.element == 'O'):
+        aliases = {'OT1': 'O', 'OT2': 'OXT'}
+        if atom.name in aliases:
+            atom.set_property(name=aliases[atom.name])
+
+
 def get_atom_lines_from_pdb(
     pdb_file: _TextIOSource,
     ignore_residues: Iterable[str] = (),
@@ -349,7 +358,6 @@ def get_atom_lines_from_pdb(
             nterm_residue = 'next_residue'
         if tag in tags:
             alt_conf_tag = line[16]
-            residue_name = line[12: 16]
             residue_number = line[22: 26]
             # check if we want this residue
             if line[17: 20] in ignore_residues:
@@ -371,17 +379,18 @@ def get_atom_lines_from_pdb(
             if alt_conf_tag == ' ':
                 alt_conf_tag = 'A'
             conformation = '{0:d}{1:s}'.format(model, alt_conf_tag)
+            atom = Atom(line=line)
+            _normalize_terminal_oxygen_name(atom)
             # set the terminal
             if  tag == 'ATOM  ':
-                if (residue_name.strip() == 'N'
+                if (atom.name == 'N'
                         and nterm_residue == residue_number):
                     terminal = 'N+'
-                if  residue_name.strip() in ['OXT', 'O\'\'']:
+                if  atom.name in ['OXT', 'O\'\'']:
                     terminal = 'C-'
                     nterm_residue = 'next_residue'
                     old_residue = residue_number
             # and yield the atom
-            atom = Atom(line=line)
             atom.terminal = terminal
             #ignore hydrogen
             if not (atom.element == 'H' and not keep_protons):
@@ -445,6 +454,7 @@ def read_mmcif(cif_file: _TextIOSource, parameters: Parameters,
             continue
 
         atom = _make_mmcif_atom(columns, row)
+        _normalize_terminal_oxygen_name(atom)
         if atom.res_name.strip() in parameters.ignore_residues:
             continue
         if molecule.options.chains and atom.chain_id not in molecule.options.chains:
