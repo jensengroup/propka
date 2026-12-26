@@ -145,6 +145,8 @@ def make_grid(min_: Number, max_: Number, step: Number) -> Iterator[Number]:
         max_:  maximum value of grid
         step:  grid step size
     """
+    if step <= 0:
+        raise ValueError("Grid step must be positive.")
     x = min_
     while x <= max_:
         yield x
