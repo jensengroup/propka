@@ -261,6 +261,8 @@ def rotate_vector_around_an_axis(theta: float, axis: Vector, vec: Vector) -> Vec
         rot_y = rotate_atoms_around_y_axis(beta)
         vec = rot_y @ vec
         axis = rot_y @ axis
+    if axis.z < 0:
+        theta = -theta
     rot_z = rotate_atoms_around_z_axis(theta)
     vec = rot_z @ vec
     rot_y = rotate_atoms_around_y_axis(-beta)
