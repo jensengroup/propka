@@ -59,7 +59,10 @@ def get_smallest_distance(
     res_dist = MAX_DISTANCE
     res_atom1 = None
     res_atom2 = None
-    for atom1 in atoms1:
+    for index, atom1 in enumerate(atoms1):
+        # Cache one-shot iterators only when a first pass is needed.
+        if index == 0 and iter(atoms2) is atoms2:
+            atoms2 = tuple(atoms2)
         for atom2 in atoms2:
             dist = squared_distance(atom1, atom2)
             if dist < res_dist:
