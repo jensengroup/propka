@@ -36,6 +36,22 @@ def test_open_file_for_reading__zipfile(tmp_path):
     assert outer.closed
 
 
+@pytest.mark.parametrize("keep_protons", [False, True])
+def test_charmm_oxygen_aliases_preserve_ligand_names(keep_protons):
+    pdb = StringIO(
+        "ATOM      1  OT1 CYS A  10       1.000   2.000   3.000  1.00 10.00           O  \n"
+        "ATOM      2  OT2 CYS A  10       2.000   2.000   3.000  1.00 10.00           O  \n"
+        "ATOM      3  HT2 CYS A  10       2.500   2.000   3.000  1.00 10.00           H  \n"
+        "HETATM    4  OT1 LIG B  20       3.000   2.000   3.000  1.00 10.00           O  \n"
+        "HETATM    5  OT2 LIG B  20       4.000   2.000   3.000  1.00 10.00           O  \n"
+    )
+    atoms = [atom for _, atom in m.get_atom_lines_from_pdb(pdb, keep_protons=keep_protons)]
+    expected = ["O", "OXT"] + (["HT2"] if keep_protons else []) + ["OT1", "OT2"]
+    assert [atom.name for atom in atoms] == expected
+    assert [atom.name for atom in atoms if atom.terminal == "C-"] == ["OXT"]
+    assert atoms[1].atom_key == ("A", 10, " ", "OXT")
+
+
 def test_read_mmcif_atom_site_identity_fields():
     cif = StringIO("""data_test
 loop_
