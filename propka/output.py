@@ -221,11 +221,14 @@ def get_folding_profile_section(
     if profile is None:
         str_ += "Could not determine folding profile\n"
     else:
-        delta = round(Decimal(window[2]),2)
+        start, stop, delta = (round(Decimal(value), 3) for value in window)
+        # Show the grid point nearest to each step of the window
+        half_grid_step = round(Decimal(protein.options.grid[2]), 3) / 2
         for (ph, dg) in profile:
             ph = round(Decimal(ph), 3)
-            if ph >= window[0] and ph <= window[1]:
-                if ph % delta < 0.05 or ph % delta > 0.95:
+            if start <= ph <= stop:
+                offset = (ph - start) % delta
+                if offset <= half_grid_step or offset > delta - half_grid_step:
                     str_ += "{0:>6.2f}{1:>10.2f}\n".format(ph, dg)
         str_ += "\n"
     if ph_opt is None or dg_opt is None:
