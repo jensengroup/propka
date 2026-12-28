@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 from os import PathLike
 from pathlib import Path
-from typing import IO, AnyStr, List, Optional, Tuple, Union, TYPE_CHECKING
+from typing import IO, AnyStr, Iterable, List, Optional, Tuple, Union, TYPE_CHECKING
 import warnings
 
 from .parameters import Parameters
@@ -191,6 +191,47 @@ def get_summary_section(protein: "MolecularContainer", conformation: str,
     return str_
 
 
+def _select_window_rows(
+        profile: Iterable[Tuple[float, float]],
+        window: Tuple[float, float, float],
+) -> List[Tuple[Decimal, float]]:
+    """Select the rows of a folding profile to show for a pH window.
+
+    For each step of the window, the nearest grid point inside the window is
+    selected. Steps outside the range of the grid are skipped, and a grid point
+    is selected only once.
+
+    Args:
+        profile:  (pH, free energy) pairs with ascending pH
+        window:  pH window [min, max, step]
+    Returns:
+        list of selected (pH, free energy) pairs
+    """
+    start, stop, step = (Decimal(str(value)) for value in window)
+    if step <= 0:
+        raise ValueError("Window step must be positive.")
+    # Remove the floating point noise that accumulates in the grid
+    grid = [(round(Decimal(ph), 6), dg) for ph, dg in profile]
+    rows = [(ph, dg) for ph, dg in grid if start <= ph <= stop]
+    if not rows:
+        return []
+    selected = []
+    i_row = 0
+    last_selected = None
+    for i_step in range(int((stop - start) / step) + 1):
+        target = start + i_step * step
+        if not grid[0][0] <= target <= grid[-1][0]:
+            continue
+        # The targets ascend, so the nearest row never moves backwards
+        while (i_row + 1 < len(rows)
+               and rows[i_row + 1][0] - target <= target - rows[i_row][0]):
+            i_row += 1
+        if i_row != last_selected:
+            selected.append(rows[i_row])
+            last_selected = i_row
+    return selected
+
+
 def get_folding_profile_section(
         protein: "MolecularContainer",
         conformation: str = 'AVR',
@@ -221,15 +262,8 @@ def get_folding_profile_section(
     if profile is None:
         str_ += "Could not determine folding profile\n"
     else:
-        start, stop, delta = (round(Decimal(value), 3) for value in window)
-        # Show the grid point nearest to each step of the window
-        half_grid_step = round(Decimal(protein.options.grid[2]), 3) / 2
-        for (ph, dg) in profile:
-            ph = round(Decimal(ph), 3)
-            if start <= ph <= stop:
-                offset = (ph - start) % delta
-                if offset <= half_grid_step or offset > delta - half_grid_step:
-                    str_ += "{0:>6.2f}{1:>10.2f}\n".format(ph, dg)
+        for ph, dg in _select_window_rows(profile, window):
+            str_ += "{0:>6.2f}{1:>10.2f}\n".format(ph, dg)
         str_ += "\n"
     if ph_opt is None or dg_opt is None:
         str_ += "Could not determine pH optimum\n"
