@@ -4,6 +4,7 @@ from propka.atom import Atom
 from propka.conformation_container import ConformationContainer
 from propka.molecular_container import MolecularContainer
 from propka.parameters import Parameters
+from propka.run import single
 from pathlib import Path
 from pytest import approx
 
@@ -124,3 +125,30 @@ def test_MolecularContainer_top_up_conformations():
     assert len(molecule.conformations["1A"]) == 17
     assert len(molecule.conformations["2A"]) == 17
     assert len(molecule.conformations["3A"]) == 17
+
+
+def test_MolecularContainer_average_alt_loc_mutant(tmp_path):
+    """Average a group only over the conformations which contain it."""
+    lines = (TESTS / "pdb/1HPX.pdb").read_text().splitlines(keepends=True)
+    mutant = []
+    for line in lines:
+        if line.startswith("ATOM") and line[17:26] == "ASP A  29":
+            # half occupied ASP (alt-loc A) and ASN (alt-loc B)
+            mutant.append(line[:16] + "A" + line[17:])
+            line = line[:16] + "BASN" + line[20:]
+            if line[12:16] == " OD2":
+                line = line[:12] + " ND2" + line[16:76] + " N" + line[78:]
+        mutant.append(line)
+    pdb_path = tmp_path / "mutant.pdb"
+    pdb_path.write_text("".join(mutant))
+
+    molecule = single(str(pdb_path), write_pka=False)
+
+    def get_pkas(name):
+        return [group.pka_value for group in molecule.conformations[name].groups
+                if group.label == "ASP  29 A" and group.type == "COO"]
+
+    assert molecule.conformation_names == ["1A", "1B"]
+    assert get_pkas("1B") == []
+    assert get_pkas("1A") == [approx(3.11, abs=1e-2)]
+    assert get_pkas("AVR") == approx(get_pkas("1A"))
