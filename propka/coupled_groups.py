@@ -249,6 +249,14 @@ class NonCovalentlyCoupledGroups:
         # Each swap affects the next one. Keep the include-first order of
         # generate_combinations without storing all subsets of the pairs.
         log_swaps = _LOGGER.isEnabledFor(logging.INFO)
+        if (not log_swaps and len(interactions) > 1
+                and len({g.label for g in system}) == len(system)):
+            # Each pair occurs in 2**(len(interactions) - 1) subsets, an
+            # even number. With distinct labels the pairs move disjoint
+            # determinants. Their last swaps follow interactions order,
+            # so the pairwise swap and swap back above already left the
+            # lists (and hence the pKa sums) in their final order.
+            return
         swap_info = self.print_determinants_section(system, 'Original')
         for flags in itertools.product((True, False), repeat=len(interactions)):
             if not any(flags):
