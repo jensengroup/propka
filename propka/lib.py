@@ -150,7 +150,12 @@ def make_grid(min_: Number, max_: Number, step: Number) -> Iterator[Number]:
     x = min_
     while x <= max_:
         yield x
-        x += step
+        if x == max_:
+            break
+        next_x = x + step
+        if next_x == x:
+            raise ValueError("Grid step is too small to advance the grid.")
+        x = next_x
 
 
 def generate_combinations(interactions: Iterable[T]) -> List[List[T]]:
